@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Khaled AI Studio"
+description = "Arabic-first AI studio for voice conversations, file analysis, project guidance, student services, and data insights."
+version = "1.0.0"
+id = "artifacts/khaled-ai-studio"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23976
+
+[services.development]
+run = "pnpm --filter @workspace/khaled-ai-studio run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/khaled-ai-studio", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/khaled-ai-studio/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23976"
+BASE_PATH = "/"

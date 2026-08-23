@@ -1,6 +1,6 @@
-# [Project name]
+# Khaled AI Studio
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+استوديو عربي يساعد المستخدم على تحويل الأفكار إلى خطط، ومراجعة الملفات والمشاريع، والتحدث مع وكيل ذكي بالصوت أو الكتابة.
 
 ## Run & Operate
 
@@ -22,15 +22,19 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/khaled-ai-studio/src/App.tsx` — مساحة العمل، المحادثة، رفع الملفات، الصوت، والصفحات التعريفية.
+- `artifacts/khaled-ai-studio/src/index.css` — هوية الاستوديو وتنسيق RTL والاستجابة.
+- `artifacts/khaled-ai-studio/public/profile_1787466317007.jpg` — صورة الباشمهندس خالد المستخدمة في الهوية.
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- الواجهة تعمل محليًا في المتصفح أولًا لتوفير تجربة فورية حتى قبل ربط مزود الذكاء الاصطناعي.
+- الاستماع والنطق العربيان يعتمدان على Web Speech APIs مع رسائل واضحة عند عدم دعم المتصفح.
+- الملفات النصية الشائعة تُقرأ محليًا ولا تُرسل خارج المتصفح في هذه النسخة.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+مساحة عمل عربية RTL فيها دردشة خالد AI، إدخال صوتي، نطق للردود، رفع وتحليل أولي للملفات النصية، ومداخل لمراجعة المشاريع وخدمات الطلاب وتحليل البيانات وصفحة عن المالك.
 
 ## User preferences
 

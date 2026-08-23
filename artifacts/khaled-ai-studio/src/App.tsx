@@ -281,11 +281,11 @@ function ChatWorkspace() {
     if (responseTimer.current) window.clearTimeout(responseTimer.current);
   }, []);
 
-  const sendMessage = (prompt = draft) => {
+  const sendMessage = (prompt = draft, attachmentOverride?: Attachment | null) => {
     const text = prompt.trim();
-    if (!text && !attachment) return;
+    const currentAttachment = attachmentOverride === undefined ? attachment : attachmentOverride;
+    if (!text && !currentAttachment) return;
     const messageText = text || 'أرفقت ملفًا للتحليل. ألقِ نظرة أولية ووجّهني إلى الخطوة التالية.';
-    const currentAttachment = attachment;
     setMessages((previous) => [
       ...previous,
       { id: Date.now(), role: 'user', content: messageText, time: nowTime(), attachment: currentAttachment ? { name: currentAttachment.name, kind: currentAttachment.kind } : undefined },
@@ -294,18 +294,23 @@ function ChatWorkspace() {
     setAttachment(null);
     setIsLoading(true);
     responseTimer.current = window.setTimeout(() => {
-      setMessages((previous) => [
-        ...previous,
-        {
-          id: Date.now() + 1,
-          role: 'assistant',
-          content: currentAttachment?.preview
-            ? `وصلني ملف «${currentAttachment.name}». قرأت النص المحلي بنجاح. أستطيع الآن تلخيصه، استخراج النقاط المهمة، أو تحويله إلى جدول عمل. ما النتيجة التي تريدها تحديدًا؟`
-            : 'فكرة جميلة. سأحوّلها معك إلى خطوات واضحة: نحدد الهدف أولًا، ثم المدخلات، ثم نختار أبسط طريقة لبناء نسخة أولى قابلة للتجربة. اكتب لي قليلًا عن السياق وسأبدأ معك مباشرة.',
-          time: nowTime(),
-        },
-      ]);
-      setIsLoading(false);
+      try {
+        setMessages((previous) => [
+          ...previous,
+          {
+            id: Date.now() + 1,
+            role: 'assistant',
+            content: currentAttachment?.preview
+              ? `وصلني ملف «${currentAttachment.name}» وتمت قراءة محتواه. أهم ما أستطيع فعله الآن: تلخيصه، استخراج النقاط المهمة، تحديد تخصصه وأهميته، أو تحويله إلى خطوات عمل. سأبدأ بالتحليل المنظم، ويمكنك أن تطلب مني بعد ذلك أي جزء بالتفصيل.`
+              : currentAttachment
+                ? `وصلني ملف «${currentAttachment.name}» بنجاح. سأتعامل معه كمادة للتحليل، وأوضح لك محتواه وأهميته وتخصصه وأبرز النقاط التي تحتاج انتباهك إليها.`
+                : 'فكرة جميلة. سأحوّلها معك إلى خطوات واضحة: نحدد الهدف أولًا، ثم المدخلات، ثم نختار أبسط طريقة لبناء نسخة أولى قابلة للتجربة. اكتب لي قليلًا عن السياق وسأبدأ معك مباشرة.',
+            time: nowTime(),
+          },
+        ]);
+      } finally {
+        setIsLoading(false);
+      }
     }, 950);
   };
 
@@ -334,7 +339,9 @@ function ChatWorkspace() {
     recognition.interimResults = false;
     recognition.onresult = (event) => {
       const transcript = event.results[0]?.[0]?.transcript ?? '';
+      if (!transcript.trim()) return;
       setDraft((previous) => `${previous} ${transcript}`.trim());
+      window.setTimeout(() => sendMessage(transcript), 120);
     };
     recognition.onerror = () => {
       setVoiceNotice('تعذر التقاط الصوت. تحقق من إذن الميكروفون ثم حاول مرة أخرى.');
@@ -361,15 +368,21 @@ function ChatWorkspace() {
   };
 
   const handleFile = async (file: File) => {
-    const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
-    const readable = ['txt', 'csv', 'md', 'json'].includes(extension);
-    let preview = '';
-    if (readable) {
-      const text = await file.text();
-      preview = text.slice(0, 7000);
+    try {
+      const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+      const readable = ['txt', 'csv', 'md', 'json'].includes(extension);
+      let preview = '';
+      if (readable) {
+        const text = await file.text();
+        preview = text.slice(0, 7000);
+      }
+      const nextAttachment = { name: file.name, size: file.size, kind: extension.toUpperCase() || 'FILE', preview };
+      setAttachment(nextAttachment);
+      setVoiceNotice('تم رفع الملف. جارٍ إرساله وتحليله تلقائيًا...');
+      window.setTimeout(() => sendMessage('', nextAttachment), 80);
+    } catch {
+      setVoiceNotice('تعذر قراءة الملف. جرّب ملفًا نصيًا آخر أو أعد رفعه من جديد.');
     }
-    setAttachment({ name: file.name, size: file.size, kind: extension.toUpperCase() || 'FILE', preview });
-    setVoiceNotice(readable ? 'تمت قراءة الملف محليًا. أرسله للمساعد عندما تكون جاهزًا.' : 'تم إرفاق الملف. لهذا النوع، سيحتاج التحليل إلى معاينة مناسبة داخل المحادثة.');
   };
 
   return (

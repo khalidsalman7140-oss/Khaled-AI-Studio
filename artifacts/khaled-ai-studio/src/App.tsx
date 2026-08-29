@@ -274,44 +274,72 @@ function ChatWorkspace() {
   const [speakingId, setSpeakingId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const responseTimer = useRef<number | null>(null);
 
   useEffect(() => () => {
     recognitionRef.current?.stop();
-    if (responseTimer.current) window.clearTimeout(responseTimer.current);
   }, []);
 
-  const sendMessage = (prompt = draft, attachmentOverride?: Attachment | null) => {
+  const sendMessage = async (prompt = draft, attachmentOverride?: Attachment | null) => {
     const text = prompt.trim();
     const currentAttachment = attachmentOverride === undefined ? attachment : attachmentOverride;
     if (!text && !currentAttachment) return;
     const messageText = text || 'أرفقت ملفًا للتحليل. ألقِ نظرة أولية ووجّهني إلى الخطوة التالية.';
+    const userMessage: Message = {
+      id: Date.now(),
+      role: 'user',
+      content: messageText,
+      time: nowTime(),
+      attachment: currentAttachment ? { name: currentAttachment.name, kind: currentAttachment.kind } : undefined,
+    };
     setMessages((previous) => [
       ...previous,
-      { id: Date.now(), role: 'user', content: messageText, time: nowTime(), attachment: currentAttachment ? { name: currentAttachment.name, kind: currentAttachment.kind } : undefined },
+      userMessage,
     ]);
     setDraft('');
     setAttachment(null);
     setIsLoading(true);
-    responseTimer.current = window.setTimeout(() => {
-      try {
-        setMessages((previous) => [
-          ...previous,
-          {
-            id: Date.now() + 1,
-            role: 'assistant',
-            content: currentAttachment?.preview
-              ? `وصلني ملف «${currentAttachment.name}» وتمت قراءة محتواه. أهم ما أستطيع فعله الآن: تلخيصه، استخراج النقاط المهمة، تحديد تخصصه وأهميته، أو تحويله إلى خطوات عمل. سأبدأ بالتحليل المنظم، ويمكنك أن تطلب مني بعد ذلك أي جزء بالتفصيل.`
-              : currentAttachment
-                ? `وصلني ملف «${currentAttachment.name}» بنجاح. سأتعامل معه كمادة للتحليل، وأوضح لك محتواه وأهميته وتخصصه وأبرز النقاط التي تحتاج انتباهك إليها.`
-                : 'فكرة جميلة. سأحوّلها معك إلى خطوات واضحة: نحدد الهدف أولًا، ثم المدخلات، ثم نختار أبسط طريقة لبناء نسخة أولى قابلة للتجربة. اكتب لي قليلًا عن السياق وسأبدأ معك مباشرة.',
-            time: nowTime(),
-          },
-        ]);
-      } finally {
-        setIsLoading(false);
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [
+            ...messages.map(({ role, content }) => ({ role, content })),
+            { role: userMessage.role, content: userMessage.content },
+          ],
+          attachment: currentAttachment
+            ? { name: currentAttachment.name, kind: currentAttachment.kind, content: currentAttachment.preview }
+            : null,
+        }),
+      });
+      const payload = await response.json().catch(() => null) as { content?: string; provider?: string; error?: string } | null;
+      if (!response.ok || !payload?.content) {
+        throw new Error(payload?.error || 'لم يصل رد من الوكيل.');
       }
-    }, 950);
+      const assistantMessage: Message = {
+        id: Date.now() + 1,
+        role: 'assistant',
+        content: payload.content,
+        time: nowTime(),
+      };
+      setMessages((previous) => [...previous, assistantMessage]);
+      setVoiceNotice(payload.provider ? `تم الرد عبر ${payload.provider}.` : '');
+      speakMessage(assistantMessage);
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'تعذر الاتصال بالوكيل.';
+      setVoiceNotice(errorMessage);
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: Date.now() + 1,
+          role: 'assistant',
+          content: `تعذر إكمال الرد الآن: ${errorMessage}\n\nتحقق من اتصال المزود أو المفاتيح ثم حاول مرة أخرى.`,
+          time: nowTime(),
+        },
+      ]);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const resetConversation = () => {
@@ -341,7 +369,7 @@ function ChatWorkspace() {
       const transcript = event.results[0]?.[0]?.transcript ?? '';
       if (!transcript.trim()) return;
       setDraft((previous) => `${previous} ${transcript}`.trim());
-      window.setTimeout(() => sendMessage(transcript), 120);
+      window.setTimeout(() => void sendMessage(transcript), 120);
     };
     recognition.onerror = () => {
       setVoiceNotice('تعذر التقاط الصوت. تحقق من إذن الميكروفون ثم حاول مرة أخرى.');
@@ -379,7 +407,7 @@ function ChatWorkspace() {
       const nextAttachment = { name: file.name, size: file.size, kind: extension.toUpperCase() || 'FILE', preview };
       setAttachment(nextAttachment);
       setVoiceNotice('تم رفع الملف. جارٍ إرساله وتحليله تلقائيًا...');
-      window.setTimeout(() => sendMessage('', nextAttachment), 80);
+      window.setTimeout(() => void sendMessage('', nextAttachment), 80);
     } catch {
       setVoiceNotice('تعذر قراءة الملف. جرّب ملفًا نصيًا آخر أو أعد رفعه من جديد.');
     }

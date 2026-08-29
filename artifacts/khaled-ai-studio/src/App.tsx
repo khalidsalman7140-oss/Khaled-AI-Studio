@@ -72,6 +72,8 @@ type Attachment = {
   size: number;
   kind: string;
   preview: string;
+  mimeType: string;
+  data?: string;
 };
 
 const queryClient = new QueryClient();
@@ -114,6 +116,16 @@ function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} بايت`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} كيلوبايت`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} ميغابايت`;
+}
+
+async function fileToBase64(file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
+  }
+  return btoa(binary);
 }
 
 function WorkspaceShell({ children }: { children: ReactNode }) {
@@ -308,7 +320,13 @@ function ChatWorkspace() {
             { role: userMessage.role, content: userMessage.content },
           ],
           attachment: currentAttachment
-            ? { name: currentAttachment.name, kind: currentAttachment.kind, content: currentAttachment.preview }
+            ? {
+                name: currentAttachment.name,
+                kind: currentAttachment.kind,
+                content: currentAttachment.preview,
+                mimeType: currentAttachment.mimeType,
+                data: currentAttachment.data,
+              }
             : null,
         }),
       });
@@ -404,9 +422,18 @@ function ChatWorkspace() {
         const text = await file.text();
         preview = text.slice(0, 7000);
       }
-      const nextAttachment = { name: file.name, size: file.size, kind: extension.toUpperCase() || 'FILE', preview };
+      const nextAttachment = {
+        name: file.name,
+        size: file.size,
+        kind: extension.toUpperCase() || 'FILE',
+        preview,
+        mimeType: file.type || 'application/octet-stream',
+        data: file.size <= 8 * 1024 * 1024 ? await fileToBase64(file) : undefined,
+      };
       setAttachment(nextAttachment);
-      setVoiceNotice('تم رفع الملف. جارٍ إرساله وتحليله تلقائيًا...');
+      setVoiceNotice(file.size <= 8 * 1024 * 1024
+        ? 'تم رفع الملف. جارٍ إرساله وتحليله تلقائيًا...'
+        : 'تم رفع الملف، لكنه أكبر من 8 ميغابايت؛ سيُرسل اسمه ونوعه للتحليل.');
       window.setTimeout(() => void sendMessage('', nextAttachment), 80);
     } catch {
       setVoiceNotice('تعذر قراءة الملف. جرّب ملفًا نصيًا آخر أو أعد رفعه من جديد.');

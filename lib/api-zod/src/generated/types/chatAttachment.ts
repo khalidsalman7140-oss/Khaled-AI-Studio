@@ -10,4 +10,6 @@ export interface ChatAttachment {
   name: string;
   kind: string;
   content?: string;
+  mimeType?: string;
+  data?: string;
 }

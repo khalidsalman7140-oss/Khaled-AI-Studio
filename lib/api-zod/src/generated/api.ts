@@ -29,7 +29,9 @@ export const SendChatMessageBody = zod.object({
   "attachment": zod.union([zod.object({
   "name": zod.string(),
   "kind": zod.string(),
-  "content": zod.string().optional()
+  "content": zod.string().optional(),
+  "mimeType": zod.string().optional(),
+  "data": zod.string().optional()
 }),zod.null()]).optional()
 })
 

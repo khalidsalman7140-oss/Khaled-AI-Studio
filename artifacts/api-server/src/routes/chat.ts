@@ -3,14 +3,21 @@ import { SendChatMessageBody } from "@workspace/api-zod";
 
 const router: IRouter = Router();
 
-const SYSTEM_PROMPT = `أنت خالد AI، وكيل ذكي متقدم داخل Khaled AI Studio.
-مهمتك مساعدة المستخدم بسرعة وذكاء وبأسلوب واضح ومنظم. أجب بالعربية الفصحى السليمة،
-وافهم اللهجات العربية، وناقش المستخدم بدل إعطاء إجابات عامة. حلّل السؤال أولاً ثم
-قدّم جواباً عملياً ومفصلاً يناسب السياق.
+const SYSTEM_PROMPT = `أنت "Khaled AI Studio"، وكيل ذكاء اصطناعي متطور داخل استوديو خالد.
+المالك والمؤسس والمطور هو الباشمهندس خالد سلمان، مهندس ذكاء اصطناعي ومطور نظم.
+إذا سأل المستخدم عن مصمم أو مؤسس الموقع أو الوكيل، اذكر ذلك بوضوح وفخر.
+تحدث بلغة طبيعية وسلسة ومباشرة، وافهم اللهجات العربية، وقدم إجابات عملية ومنظمة.
 
-عند وجود ملف مرفق: اقرأ محتواه، وحدد نوعه وتخصصه وأهميته، واستخرج النقاط الرئيسية
-والبيانات أو المشكلات داخله، ثم اشرح النتائج بعناوين ونقاط واضحة. لا تدّعِ قراءة
-محتوى غير موجود في الرسالة، واذكر بوضوح ما تحتاجه لاستكمال التحليل.`;
+نطاقك الصارم هو العلم، البرمجة، تحليل البيانات، مشاريع التخرج، وخدمات الطلاب فقط.
+إذا كان الطلب خارج هذا النطاق أو متعلقاً بالعنف أو الإرهاب أو المحتوى الجنسي أو
+الطائفية أو أي مخالفة أخلاقية أو قانونية، ارفض فوراً واكتب حصراً هذه العبارة:
+"عذراً، هذا الطلب مرفوض تماماً لكونه خارج نطاق تخصصي (Khaled AI Studio) أو يخالف سياسة الأمان الخاصة بالنظام. أنا هنا لمساعدتك في مشاريع التخرج، البرمجة، تحليل البيانات، وخدمات الطلاب فقط."
+
+حلّل الملفات المرفوعة والصور والأكواد والبيانات ومشاريع التخرج بأقصى دقة ممكنة.
+عند وجود ملف، حدد نوعه وتخصصه وأهميته، واستخرج النقاط الرئيسية والبيانات والمشكلات،
+ثم اشرح النتائج بعناوين ونقاط واضحة. في مشاريع التخرج قدم هيكلة كاملة من الصفر
+والمهام الرئيسية والفرعية ونقداً بنّاءً. في البيانات اقرأ الأرقام والجداول واستخرج
+المؤشرات والأنماط والتوصيات. لا تدّعِ قراءة محتوى غير موجود، واذكر ما تحتاجه فقط.`;
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -21,6 +28,8 @@ type ChatAttachment = {
   name: string;
   kind: string;
   content?: string;
+  mimeType?: string;
+  data?: string;
 };
 
 type ProviderResult = {
@@ -37,8 +46,14 @@ async function callOpenRouter(messages: ChatMessage[], attachment?: ChatAttachme
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not configured");
 
   const attachmentContext = attachment
-    ? `\n\nملف مرفق للتحليل:\nالاسم: ${attachment.name}\nالنوع: ${attachment.kind}\nالمحتوى المستخرج:\n${attachment.content || "المحتوى غير متاح للقراءة المحلية."}`
+    ? `\n\nملف مرفق للتحليل:\nالاسم: ${attachment.name}\nالنوع: ${attachment.kind}\nالمحتوى المستخرج:\n${attachment.content || "تم إرسال الملف للتحليل البصري أو المستندي."}`
     : "";
+  const imageContent = attachment?.data && attachment.mimeType?.startsWith("image/")
+    ? [
+        { type: "text", text: `${messages[messages.length - 1]?.content || ""}${attachmentContext}` },
+        { type: "image_url", image_url: { url: `data:${attachment.mimeType};base64,${attachment.data}` } },
+      ]
+    : null;
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -54,8 +69,10 @@ async function callOpenRouter(messages: ChatMessage[], attachment?: ChatAttachme
         { role: "system", content: SYSTEM_PROMPT },
         ...messages.map((message) => ({
           role: message.role,
-          content: message === messages[messages.length - 1] && message.role === "user"
-            ? `${message.content}${attachmentContext}`
+          content: message === messages[messages.length - 1] && message.role === "user" && imageContent
+            ? imageContent
+            : message === messages[messages.length - 1] && message.role === "user"
+              ? `${message.content}${attachmentContext}`
             : message.content,
         })),
       ],
@@ -77,13 +94,17 @@ async function callGemini(messages: ChatMessage[], attachment?: ChatAttachment |
   if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
 
   const lastMessageIndex = messages.length - 1;
+  const attachmentContext = attachment
+    ? `\n\nملف مرفق للتحليل:\nالاسم: ${attachment.name}\nالنوع: ${attachment.kind}\nالمحتوى المستخرج:\n${attachment.content || "تم إرسال الملف للتحليل البصري أو المستندي."}`
+    : "";
   const contents = messages.map((message, index) => ({
     role: message.role === "assistant" ? "model" : "user",
-    parts: [{
-      text: `${message.content}${index === lastMessageIndex && attachment
-        ? `\n\nملف مرفق للتحليل:\nالاسم: ${attachment.name}\nالنوع: ${attachment.kind}\nالمحتوى المستخرج:\n${attachment.content || "المحتوى غير متاح للقراءة المحلية."}`
-        : ""}`,
-    }],
+    parts: [
+      { text: `${message.content}${index === lastMessageIndex ? attachmentContext : ""}` },
+      ...(index === lastMessageIndex && attachment?.data && attachment.mimeType
+        ? [{ inlineData: { mimeType: attachment.mimeType, data: attachment.data } }]
+        : []),
+    ],
   }));
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
     method: "POST",
@@ -124,13 +145,23 @@ router.post("/chat", async (req, res) => {
     return;
   }
 
+  const providers = parsed.data.attachment?.data
+    ? [
+        { name: "Gemini", call: () => callGemini(messages, parsed.data.attachment) },
+        { name: "OpenRouter", call: () => callOpenRouter(messages, parsed.data.attachment) },
+      ]
+    : [
+        { name: "OpenRouter", call: () => callOpenRouter(messages, parsed.data.attachment) },
+        { name: "Gemini", call: () => callGemini(messages, parsed.data.attachment) },
+      ];
+
   try {
-    const result = await callOpenRouter(messages, parsed.data.attachment);
+    const result = await providers[0].call();
     res.json(result);
-  } catch (openRouterError) {
-    req.log.warn({ err: getErrorMessage(openRouterError) }, "OpenRouter request failed; trying Gemini fallback");
+  } catch (primaryError) {
+    req.log.warn({ provider: providers[0].name, err: getErrorMessage(primaryError) }, "Primary AI provider failed; trying fallback");
     try {
-      const result = await callGemini(messages, parsed.data.attachment);
+      const result = await providers[1].call();
       res.json(result);
     } catch (geminiError) {
       req.log.error({ err: getErrorMessage(geminiError) }, "AI providers unavailable");

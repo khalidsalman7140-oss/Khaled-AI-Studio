@@ -78,6 +78,10 @@ components:
           type: string
         content:
           type: string
+        mimeType:
+          type: string
+        data:
+          type: string
       required:
         - name
         - kind
